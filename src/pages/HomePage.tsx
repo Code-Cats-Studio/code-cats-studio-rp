@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchPublishedCourses, type Course } from '../services/courses';
 import { setPageMeta } from '../utils/seo';
-import { getEventIntent } from '../utils/eventIntent';
 import { CountUp, useReveal } from '../components/landing/useReveal';
 import { ABOUT_POINTS, ABOUT_STATS, LINKTREE_URL, MARQUEE, PROJECTS, SOCIALS, SYMBOLS } from '../components/landing/data';
 import '../styles/landing.css';
@@ -37,23 +36,18 @@ function Marquee() {
   );
 }
 
-// Primera franja de la página principal: lleva al evento y, si la persona se quedó a medias, a terminar su inscripción
-function EventBanner() {
-  const intent = getEventIntent();
-  const copy = intent === 'pending'
-    ? { title: 'Tu inscripción a Code Cats Days sigue pendiente', text: 'Te quedaste a mitad de camino. Retómala donde la dejaste.', cta: 'Continuar mi inscripción' }
-    : intent === 'done'
-      ? { title: 'Ya estás en Code Cats Days', text: 'Mira tu Cat Pass, edita tus datos o genera tu CV.', cta: 'Ver mi Cat Pass' }
-      : { title: 'Code Cats Days · Expedition 01', text: 'Un día de charlas, comunidad y código. Gratis, con cupos limitados.', cta: 'Inscríbete gratis' };
+// Primera franja de la página principal: promociona el curso de JavaScript
+function CourseBanner() {
   return (
-    <aside className="lp-event" aria-label="Code Cats Days">
-      <img className="lp-event__cat" src="/code-cats-days/favicon-gato.png" alt="" width={44} height={44} />
-      <div className="lp-event__copy">
-        <strong>{copy.title}</strong>
-        <span>{copy.text}</span>
+    <aside className="lp-promo" aria-label="Curso de JavaScript">
+      <img className="lp-promo__sym lp-promo__sym--l" src="/images/landing/banner-simbolos-izq.png" alt="" aria-hidden="true" width={168} height={168} />
+      <img className="lp-promo__cat" src="/images/landing/banner-gato-js.png" alt="Gato de Code Cats Studio programando JavaScript" width={238} height={195} />
+      <div className="lp-promo__copy">
+        <strong>Curso de <em>JavaScript</em></strong>
+        <span>Aprende programación desde cero y desarrolla tus primeras aplicaciones</span>
       </div>
-      <Link to="/code-cats-days/inscripcion" className="lp-event__cta">{copy.cta}</Link>
-      <Link to="/code-cats-days" className="lp-event__more">Ver el evento</Link>
+      <Link to="/javascript" className="lp-promo__cta">Ver curso</Link>
+      <img className="lp-promo__sym lp-promo__sym--r" src="/images/landing/banner-simbolos-der.png" alt="" aria-hidden="true" width={116} height={206} />
     </aside>
   );
 }
@@ -80,7 +74,7 @@ export default function HomePage() {
 
   return (
     <div className="lp" ref={rootRef}>
-      <EventBanner />
+      <CourseBanner />
 
       {/* Hero */}
       <section className="lp-hero" aria-labelledby="lp-hero-title">
@@ -97,7 +91,7 @@ export default function HomePage() {
             <Link to="/login" className="lp-btn lp-btn--lime">Unirse gratis</Link>
           </div>
           <div className="lp-hero__art">
-            <img className="lp-hero__cat" src="/images/mascot/cat-laptop.png" alt="Gato de Code Cats Studio programando en su laptop" width={474} height={371} fetchPriority="high" />
+            <img className="lp-hero__cat" src="/images/landing/hero-gatos.png" alt="Gatos de Code Cats Studio sobre podios con los logos de React, Git, CSS, Figma, JavaScript y HTML" width={1171} height={648} fetchPriority="high" />
           </div>
         </div>
         <img className="lp-hero__badge" src="/images/brand/logo-badge.png" alt="" aria-hidden="true" width={128} height={128} />
