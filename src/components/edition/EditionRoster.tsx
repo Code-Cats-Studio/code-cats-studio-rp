@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { assignStudentToGroup, fetchEditionGroups, removeStudent, type EditionGroup } from '../../services/courseAdmin';
 import { fetchTeacherRoster, type RosterStudent } from '../../services/teacher';
+import { fetchRosterSuggestions } from '../../services/schedules';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
@@ -15,14 +16,16 @@ export default function EditionRoster({ offeringId }: { offeringId: string }) {
   const isAdmin = roles.includes('admin');
   const [rows, setRows] = useState<RosterStudent[]>([]);
   const [groups, setGroups] = useState<EditionGroup[]>([]);
+  const [suggestions, setSuggestions] = useState<Record<string, string>>({});
   const [showDropped, setShowDropped] = useState(false);
   const toast = useToast();
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [r, g] = await Promise.all([fetchTeacherRoster(offeringId, null), fetchEditionGroups(offeringId)]);
+    const [r, g, sg] = await Promise.all([fetchTeacherRoster(offeringId, null), fetchEditionGroups(offeringId), fetchRosterSuggestions(offeringId)]);
     setRows(r.data);
+    setSuggestions(sg);
     setGroups(g);
     if (r.error) toast.error(r.error);
     setLoading(false);
@@ -68,6 +71,9 @@ export default function EditionRoster({ offeringId }: { offeringId: string }) {
                 <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>
                   {STATUS[r.status ?? 'active']} · avance {Math.round(r.progress_pct)}% · asistencia {Math.round(r.attendance_pct)}%
                 </span>
+                {suggestions[r.enrollment_id] && (
+                  <span className="block text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>💡 {suggestions[r.enrollment_id]}</span>
+                )}
               </span>
               {isAdmin && r.status !== 'dropped' && (
                 <span className="flex flex-wrap items-center gap-2">

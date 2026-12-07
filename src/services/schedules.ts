@@ -34,14 +34,24 @@ export async function fetchOfferingSchedules(offeringId: string): Promise<Offeri
 // groupId null = "cualquier horario"
 export async function enrollWithPreference(
   offeringId: string,
-  groupId: string | null
+  groupId: string | null,
+  suggestions: string | null = null
 ): Promise<{ status?: 'active' | 'waitlisted' | 'pending_payment'; error?: string }> {
   const { data, error } = await supabase.rpc('enroll_in_offering_with_preference', {
     p_offering: offeringId,
     p_group: groupId,
+    p_suggestions: suggestions?.trim() || null,
   });
   if (error) return { error: error.message };
   return { status: data };
+}
+
+// Sugerencias de los estudiantes (solo las ve quien puede gestionar la inscripción), por id de inscripción
+export async function fetchRosterSuggestions(offeringId: string): Promise<Record<string, string>> {
+  const { data } = await supabase.rpc('get_roster_suggestions', { p_offering: offeringId });
+  const map: Record<string, string> = {};
+  for (const r of (data ?? []) as { enrollment_id: string; suggestions: string }[]) map[r.enrollment_id] = r.suggestions;
+  return map;
 }
 
 // ─── Docente / admin: mis grupos ────────────────────────────────────────────

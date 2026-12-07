@@ -57,7 +57,9 @@ export default function CoursePage() {
   // Estados de inscripción
   const [isEnrolled, setIsEnrolled] = useState<boolean>(false);
   const [isEnrolling, setIsEnrolling] = useState<boolean>(false);
-  const [preferredGroup, setPreferredGroup] = useState<string | null | undefined>(undefined);
+  const [preferredGroup, setPreferredGroup] = useState<string | undefined>(undefined);
+  const [suggestions, setSuggestions] = useState('');
+  const [pickerKey, setPickerKey] = useState(0);
   const [scheduleOptions, setScheduleOptions] = useState(0);
   // Docentes y admins: equipo de la edición y estado de su solicitud para cursar
   const [isTeam, setIsTeam] = useState(false);
@@ -244,14 +246,14 @@ export default function CoursePage() {
     }
 
     if (scheduleOptions > 0 && preferredGroup === undefined) {
-      setFeedbackMessage({ type: 'error', text: 'Elige un grupo y horario (o «Cualquier horario») antes de inscribirte.' });
+      setFeedbackMessage({ type: 'error', text: 'Elige un grupo y horario antes de inscribirte.' });
       return;
     }
 
     setIsEnrolling(true);
 
     try {
-      const response = await enrollWithPreference(activeOffering.id, preferredGroup ?? null);
+      const response = await enrollWithPreference(activeOffering.id, scheduleOptions > 0 ? preferredGroup ?? null : null, suggestions);
 
       if (response.error) {
         // Si el backend rechaza por perfil incompleto
@@ -271,6 +273,9 @@ export default function CoursePage() {
             type: 'error',
             text: response.error,
           });
+          // el grupo pudo llenarse mientras elegía: actualiza los lugares y pide elegir de nuevo
+          setPreferredGroup(undefined);
+          setPickerKey((k) => k + 1);
         }
         return;
       }
@@ -583,9 +588,29 @@ export default function CoursePage() {
             ) : (
               // Usuario no inscrito aún
               <div className="flex items-center gap-3 flex-wrap">
+                {!blockedReason && (
+                  <ol className="w-full max-w-xl m-0 p-0 grid gap-1.5 text-sm list-none" style={{ color: 'var(--text-secondary)' }} aria-label="Cómo inscribirte">
+                    <li><strong style={{ color: 'var(--text-primary)' }}>1.</strong> Crea tu cuenta o inicia sesión.</li>
+                    <li><strong style={{ color: 'var(--text-primary)' }}>2.</strong> Completa tu perfil (nombre, CI, fecha de nacimiento y términos).</li>
+                    <li><strong style={{ color: 'var(--text-primary)' }}>3.</strong> Elige tu grupo y horario, cuéntanos qué te gustaría aprender y pulsa «Inscribirme».</li>
+                  </ol>
+                )}
                 {user && activeOffering && !blockedReason && (
                   <div className="w-full">
-                    <SchedulePicker offeringId={activeOffering.id} value={preferredGroup} onChange={(g) => { setPreferredGroup(g); setFeedbackMessage(null); }} onLoaded={setScheduleOptions} />
+                    <SchedulePicker offeringId={activeOffering.id} value={preferredGroup} refreshKey={pickerKey} onChange={(g) => { setPreferredGroup(g); setFeedbackMessage(null); }} onLoaded={setScheduleOptions} />
+                    <label className="grid gap-1 w-full max-w-xl text-sm">
+                      <span className="font-bold" style={{ fontFamily: 'var(--font-heading)', color: 'var(--text-primary)' }}>¿Qué te gustaría hacer o aprender? (opcional)</span>
+                      <textarea
+                        value={suggestions}
+                        onChange={(e) => setSuggestions(e.target.value.slice(0, 500))}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="Ej: quiero hacer un juego, una página para mi negocio…"
+                        className="p-3 rounded-xl"
+                        style={{ border: '1.5px solid var(--border)', background: 'var(--bg-primary)', color: 'var(--text-primary)', font: 'inherit' }}
+                      />
+                      <span className="text-xs text-right" style={{ color: 'var(--text-muted)' }}>{suggestions.length}/500</span>
+                    </label>
                   </div>
                 )}
                 {blockedReason && (

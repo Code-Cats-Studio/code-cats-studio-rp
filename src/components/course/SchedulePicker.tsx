@@ -3,15 +3,17 @@ import { WEEKDAYS, fetchOfferingSchedules, timeRange, type OfferingSchedule } fr
 
 interface Props {
   offeringId: string;
-  /** undefined = todavía no eligió; null = «cualquier horario»; texto = id del grupo */
-  value: string | null | undefined;
-  onChange: (groupId: string | null) => void;
-  /** Cuántos horarios se ofrecen (0 = no hay que elegir) */
+  /** undefined = todavía no eligió; texto = id del grupo */
+  value: string | undefined;
+  onChange: (groupId: string) => void;
+  /** Cuántos grupos con lugar se ofrecen (0 = no hay que elegir: sin grupos o todos llenos) */
   onLoaded?: (count: number) => void;
+  /** Cambia para volver a pedir los lugares libres (p. ej. si el grupo se llenó) */
+  refreshKey?: number;
 }
 
 // Elección de grupo y horario al inscribirse: días, hora (Bolivia), docente y lugares libres de cada grupo.
-export default function SchedulePicker({ offeringId, value, onChange, onLoaded }: Props) {
+export default function SchedulePicker({ offeringId, value, onChange, onLoaded, refreshKey = 0 }: Props) {
   const [schedules, setSchedules] = useState<OfferingSchedule[] | null>(null);
 
   useEffect(() => {
@@ -20,14 +22,15 @@ export default function SchedulePicker({ offeringId, value, onChange, onLoaded }
       if (!alive) return;
       const usable = s.filter((x) => x.schedule_label || x.weekdays.length > 0);
       setSchedules(usable);
-      onLoaded?.(usable.length);
+      onLoaded?.(usable.filter((x) => x.spots_left !== 0).length);
     });
     return () => {
       alive = false;
     };
-  }, [offeringId]);
+  }, [offeringId, refreshKey]);
 
   if (schedules === null || schedules.length === 0) return null;
+  const allFull = schedules.every((x) => x.spots_left === 0);
 
   return (
     <fieldset className="mb-4 grid gap-2 w-full max-w-xl" aria-describedby="sp-help">
@@ -35,8 +38,13 @@ export default function SchedulePicker({ offeringId, value, onChange, onLoaded }
         Elige tu grupo y horario
       </legend>
       <p id="sp-help" className="m-0 mb-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-        Estas son las clases en vivo de cada grupo. Todas las horas son de Bolivia. Entrarás siempre con el mismo grupo.
+        Estas son las clases en vivo de cada grupo. Todas las horas son de Bolivia. Entrarás siempre con el mismo grupo y los lugares se ocupan por orden de inscripción.
       </p>
+      {allFull && (
+        <p role="status" className="m-0 mb-1 p-3 rounded-xl text-sm" style={{ background: '#FFF7ED', border: '1px solid #FDBA74', color: '#9A3412' }}>
+          Todos los grupos están llenos. Puedes anotarte en la lista de espera y el equipo te agregará a un grupo si se libera un lugar.
+        </p>
+      )}
 
       {schedules.map((s) => {
         const on = value === s.group_id;
@@ -85,16 +93,6 @@ export default function SchedulePicker({ offeringId, value, onChange, onLoaded }
         );
       })}
 
-      <label
-        className="flex items-start gap-3 p-4 rounded-2xl cursor-pointer"
-        style={{ border: `2px solid ${value === null ? 'var(--azul-gatuno)' : 'var(--border)'}`, background: value === null ? 'var(--bg-accent-soft)' : 'var(--bg-primary)' }}
-      >
-        <input type="radio" name="schedule" className="mt-1.5" checked={value === null} onChange={() => onChange(null)} />
-        <span>
-          <span className="block font-bold" style={{ fontFamily: 'var(--font-heading)' }}>Cualquier horario</span>
-          <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>Te asignamos un grupo con lugar y te avisamos por correo cuál es.</span>
-        </span>
-      </label>
     </fieldset>
   );
 }

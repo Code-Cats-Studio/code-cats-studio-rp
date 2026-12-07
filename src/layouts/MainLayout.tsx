@@ -1,6 +1,7 @@
 import { Outlet, useLocation, useParams } from 'react-router-dom';
 import Navbar from '../components/global/Navbar';
 import Footer from '../components/global/Footer';
+import Snowfall from '../components/global/Snowfall';
 import { getCourseBySlug } from '../services/courses';
 
 export default function MainLayout() {
@@ -14,6 +15,7 @@ export default function MainLayout() {
 
   return (
     <>
+      <Snowfall />
       <Navbar courseName={courseName} />
       <Outlet />
       <Footer />
