@@ -300,10 +300,11 @@ export interface EditionGroup {
   weekdays: number[];
   start_time: string | null;
   end_time: string | null;
+  capacity?: number | null;
 }
 
 export async function fetchEditionGroups(offeringId: string): Promise<EditionGroup[]> {
-  const { data } = await supabase.from('offering_groups').select('id,name,schedule_label,weekdays,start_time,end_time').eq('offering_id', offeringId).order('position');
+  const { data } = await supabase.from('offering_groups').select('id,name,schedule_label,weekdays,start_time,end_time,capacity').eq('offering_id', offeringId).order('position');
   return ((data as any[]) ?? []).map((g) => ({ ...g, weekdays: g.weekdays ?? [] }) as EditionGroup);
 }
 

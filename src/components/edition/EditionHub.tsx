@@ -24,13 +24,10 @@ export default function EditionHub({ offeringId, courseTitle, canManageTeam }: {
   const canOperate = member === true;
   const tabs: { id: Tab; label: string }[] = [
     ...(canManageTeam ? [{ id: 'team' as Tab, label: 'Docentes y horarios' }] : []),
-    ...(canOperate
-      ? [
-          { id: 'classes' as Tab, label: 'Clases y asistencia' },
-          { id: 'students' as Tab, label: 'Estudiantes' },
-          { id: 'work' as Tab, label: 'Tareas y material' },
-        ]
-      : []),
+    ...(canOperate ? [{ id: 'classes' as Tab, label: 'Clases y asistencia' }] : []),
+    // el admin ve y gestiona a los inscritos de toda la edición aunque no sea parte del equipo docente
+    ...(canOperate || isAdmin ? [{ id: 'students' as Tab, label: 'Estudiantes por grupo' }] : []),
+    ...(canOperate ? [{ id: 'work' as Tab, label: 'Tareas y material' }] : []),
   ];
   const [tab, setTab] = useState<Tab>(canManageTeam ? 'team' : 'classes');
   const current = tabs.find((t) => t.id === tab) ? tab : tabs[0]?.id;
@@ -39,7 +36,7 @@ export default function EditionHub({ offeringId, courseTitle, canManageTeam }: {
     <div className="pn-scope">
       {member === false && (
         <p className="pn-callout pn-callout-warn mb-3">
-          Para dar clases, pasar lista o ver a los estudiantes de esta edición, primero agrégate al equipo docente (como principal o de apoyo) en «Docentes y horarios».
+          Puedes ver y gestionar a los inscritos en «Estudiantes por grupo». Para dar clases, pasar lista o gestionar tareas, agrégate primero al equipo docente (como principal o de apoyo) en «Docentes y horarios».
         </p>
       )}
       <div role="tablist" aria-label="Gestión de la edición" className="pn-tabs">
@@ -51,7 +48,7 @@ export default function EditionHub({ offeringId, courseTitle, canManageTeam }: {
       </div>
       {current === 'team' && canManageTeam && <EditionTeam offeringId={offeringId} onChange={() => setTeamVersion((v) => v + 1)} />}
       {current === 'classes' && canOperate && <EditionSessions offeringId={offeringId} courseTitle={courseTitle} />}
-      {current === 'students' && canOperate && <EditionRoster offeringId={offeringId} />}
+      {current === 'students' && (canOperate || isAdmin) && <EditionRoster offeringId={offeringId} />}
       {current === 'work' && canOperate && <EditionWork offeringId={offeringId} />}
     </div>
   );

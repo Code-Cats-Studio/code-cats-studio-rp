@@ -48,13 +48,17 @@ export async function checkinAttendance(
       return { success: false, error: 'El código de asistencia debe tener exactamente 6 dígitos.' };
     }
 
-    const { error } = await supabase.rpc('checkin', {
+    const { data, error } = await supabase.rpc('checkin', {
       p_session: sessionId,
       p_code: cleanCode,
     });
 
     if (error) {
       return { success: false, error: error.message };
+    }
+    // checkin devuelve texto cuando rechaza el código (incorrecto o demasiados intentos); null = asistencia marcada
+    if (typeof data === 'string' && data) {
+      return { success: false, error: data };
     }
 
     return { success: true };

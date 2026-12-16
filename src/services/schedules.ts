@@ -309,15 +309,25 @@ export interface UpcomingClass extends ClassSession {
   join_url: string | null;
 }
 
+// Solo las clases donde estoy inscrito como estudiante: las de mi grupo y las de toda la edición.
+// (Un admin o docente vería todas las clases de todos los grupos por RLS; aquí no se mezclan.)
 export async function fetchMyUpcomingClasses(): Promise<UpcomingClass[]> {
+  const { data: sess } = await supabase.auth.getSession();
+  const uid = sess.session?.user.id;
+  if (!uid) return [];
+  const { data: mine } = await supabase.from('enrollments').select('offering_id,group_id').eq('user_id', uid).in('status', ['active', 'completed']);
+  const groupByOffering = new Map(((mine as { offering_id: string; group_id: string | null }[] | null) ?? []).map((m) => [m.offering_id, m.group_id]));
+  if (groupByOffering.size === 0) return [];
   const { data, error } = await supabase
     .from('live_sessions')
     .select('id,offering_id,group_id,title,starts_at,ends_at,meet_url, course_offerings(courses(title)), offering_groups(name,meet_url)')
     .gte('ends_at', new Date().toISOString())
     .order('starts_at')
-    .limit(20);
+    .in('offering_id', [...groupByOffering.keys()])
+    .limit(60);
   if (error || !data) return [];
-  return (data as any[]).map((s) => ({
+  const mineOnly = (data as any[]).filter((s) => s.group_id === null || s.group_id === groupByOffering.get(s.offering_id));
+  return mineOnly.slice(0, 20).map((s) => ({
     id: s.id,
     offering_id: s.offering_id,
     group_id: s.group_id,
