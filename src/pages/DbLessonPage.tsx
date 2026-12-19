@@ -8,12 +8,16 @@ import {
   fetchDbLesson,
   fetchDbSections,
   fetchMyCompletedLessonIds,
+  fetchMyCourseGroupContext,
   hasCourseAccess,
   flattenLessons,
   type Course,
+  type CourseGroupContext,
   type DbLesson,
   type SectionMeta,
 } from '../services/courses';
+import { isOfferingTeam } from '../services/enrollmentRequests';
+import { filterSectionsForGroup, matchSectionGroup } from '../utils/groupSections';
 import { useAuth } from '../context/AuthContext';
 import { setPageMeta } from '../utils/seo';
 
@@ -51,27 +55,58 @@ function mirrorProgress(courseSlug: string, sections: SectionMeta[], completedId
 // Lección de un curso creado desde la web: el contenido viene de la base y solo lo ven inscritos, docentes y admins.
 export default function DbLessonPage() {
   const { courseSlug, sectionSlug, lessonSlug } = useParams();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, roles, isLoading: authLoading } = useAuth();
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'locked'>('loading');
   const [course, setCourse] = useState<Course | undefined>();
   const [sections, setSections] = useState<SectionMeta[]>([]);
   const [lesson, setLesson] = useState<DbLesson | null>(null);
   const [canInteract, setCanInteract] = useState(false);
+  const [groupCtx, setGroupCtx] = useState<CourseGroupContext | null>(null);
+  const [redirectTo, setRedirectTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading || !courseSlug || !sectionSlug || !lessonSlug) return;
     let alive = true;
     setState('loading');
+    setRedirectTo(null);
+    setGroupCtx(null);
     void (async () => {
       const c = await fetchCourseBySlug(courseSlug);
       if (!alive) return;
       if (!c?.id) return setState('missing');
       const secs = await fetchDbSections(c.id);
-      const meta = secs.find((s) => s.slug === sectionSlug)?.lessons.find((l) => l.slug === lessonSlug);
+      if (!alive) return;
+      const ctx = user ? await fetchMyCourseGroupContext(c.id) : null;
+      if (!alive) return;
+      setGroupCtx(ctx);
+      const isAdmin = roles.includes('admin');
+      const isStaffRole = roles.includes('teacher') || isAdmin;
+      const isTeam = user && ctx && isStaffRole ? await isOfferingTeam(ctx.offeringId, user.id) : false;
+      if (!alive) return;
+      const visibleSecs =
+        ctx?.groupId && !isAdmin && !isTeam
+          ? filterSectionsForGroup(secs, ctx.groups, ctx.groupId, c.title)
+          : secs;
+      if (!visibleSecs.some((s) => s.slug === sectionSlug)) {
+        const requestedOrder = secs
+          .find((s) => s.slug === sectionSlug)
+          ?.lessons.find((l) => l.slug === lessonSlug)?.order;
+        const targetSection = visibleSecs[0];
+        const targetLesson =
+          targetSection?.lessons.find((l) => l.order === requestedOrder) ??
+          targetSection?.lessons[0];
+        if (targetSection && targetLesson) {
+          setRedirectTo(`/${courseSlug}/${targetSection.slug}/${targetLesson.slug}`);
+          return;
+        }
+      }
+      const meta = visibleSecs
+        .find((s) => s.slug === sectionSlug)
+        ?.lessons.find((l) => l.slug === lessonSlug);
       if (!alive) return;
       if (!meta?.id) return setState('missing');
       setCourse(c);
-      setSections(secs);
+      setSections(visibleSecs);
       const full = await fetchDbLesson(meta.id);
       if (!alive) return;
       if (!full) return setState('locked');
@@ -83,14 +118,15 @@ export default function DbLessonPage() {
       setState('ready');
       setPageMeta(`${full.title} — ${c.title}`, full.description || c.description);
       const done = enrolled ? await fetchMyCompletedLessonIds() : [];
-      if (alive) mirrorProgress(courseSlug, secs, done);
+      if (alive) mirrorProgress(courseSlug, visibleSecs, done);
     })();
     return () => {
       alive = false;
     };
-  }, [authLoading, user, courseSlug, sectionSlug, lessonSlug]);
+  }, [authLoading, user, roles, courseSlug, sectionSlug, lessonSlug]);
 
   if (!courseSlug || !sectionSlug || !lessonSlug) return <Navigate to="/" replace />;
+  if (redirectTo) return <Navigate to={redirectTo} replace />;
   if (state === 'missing') return <Navigate to="/" replace />;
 
   if (state === 'loading') {
@@ -113,6 +149,12 @@ export default function DbLessonPage() {
   }
 
   const currentSection = sections.find((s) => s.slug === sectionSlug);
+  const checkinGroupId =
+    (currentSection && groupCtx
+      ? matchSectionGroup(currentSection.title, groupCtx.groups, course.title)?.group_id
+      : null) ??
+    groupCtx?.groupId ??
+    null;
   const flat = flattenLessons(sections);
   const idx = flat.findIndex(({ sectionSlug: s, lesson: l }) => s === sectionSlug && l.slug === lessonSlug);
   const ref = (i: number) =>
@@ -139,6 +181,8 @@ export default function DbLessonPage() {
       dbLessonId={lesson.id}
       onComplete={() => void completeLesson(lesson.id)}
       readOnly={!canInteract}
+      offeringId={groupCtx?.offeringId}
+      groupId={checkinGroupId}
     >
       {lesson.contentMd.trim() ? (
         <MarkdownView source={lesson.contentMd} />

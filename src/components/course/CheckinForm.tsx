@@ -5,17 +5,22 @@ import {
   type LiveSession,
 } from '../../services/liveSessions';
 import { fetchMyUpcomingClasses, type UpcomingClass } from '../../services/schedules';
+import { splitScheduleNote } from '../../utils/schedule';
 import { useToast } from '../../context/ToastContext';
 
 interface CheckinFormProps {
   session?: LiveSession | null;
   courseTitle?: string;
+  offeringId?: string;
+  groupId?: string | null;
   onSuccess?: () => void;
 }
 
 export default function CheckinForm({
   session,
   courseTitle,
+  offeringId,
+  groupId,
   onSuccess,
 }: CheckinFormProps) {
   const [code, setCode] = useState<string>('');
@@ -29,22 +34,34 @@ export default function CheckinForm({
 
   const targetSessionId = session?.id || sessionIdInput;
 
-  // El estudiante elige su clase de una lista (nunca pega un ID). Solo se ofrecen las clases en curso o por empezar.
+  // El estudiante elige su clase de una lista (nunca pega un ID). Solo se ofrecen las clases en curso o por empezar
+  // que corresponden a la edición y grupo actual (sin mezclar clases de otros docentes).
   useEffect(() => {
     if (session) return;
     let alive = true;
     void fetchMyUpcomingClasses().then((all) => {
       if (!alive) return;
       const now = Date.now();
-      const open = all.filter((c) => now >= new Date(c.starts_at).getTime() - 15 * 60000 && now <= new Date(c.ends_at).getTime() + 30 * 60000);
+      const scoped = all.filter((c) => {
+        if (offeringId && c.offering_id !== offeringId) return false;
+        if (groupId && c.group_id !== groupId) return false;
+        return true;
+      });
+      const open = scoped.filter(
+        (c) =>
+          now >= new Date(c.starts_at).getTime() - 15 * 60000 &&
+          now <= new Date(c.ends_at).getTime() + 30 * 60000
+      );
       setMyClasses(open);
-      setSessionIdInput((current) => current || open[0]?.id || '');
+      setSessionIdInput((current) =>
+        open.some((c) => c.id === current) ? current : open[0]?.id || ''
+      );
       setLoadedClasses(true);
     });
     return () => {
       alive = false;
     };
-  }, [session]);
+  }, [session, offeringId, groupId]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -181,7 +198,7 @@ export default function CheckinForm({
             >
               {myClasses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.title} · {c.course_title} ·{' '}
+                  {splitScheduleNote(c.title).title} · {c.group_name ?? c.course_title} ·{' '}
                   {new Date(c.starts_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/La_Paz' })}
                 </option>
               ))}

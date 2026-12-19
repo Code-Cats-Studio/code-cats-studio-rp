@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchOfferingSchedules, type OfferingSchedule } from './schedules';
 
 // ─── Interfaces ─────────────────────────────────────────────────────────────
 
@@ -488,6 +489,42 @@ export async function hasCourseAccess(courseId: string): Promise<boolean> {
     return !error && (data?.length ?? 0) > 0;
   } catch {
     return false;
+  }
+}
+
+export interface CourseGroupContext {
+  offeringId: string;
+  groupId: string | null;
+  groups: OfferingSchedule[];
+}
+
+/**
+ * Obtiene la edición, el grupo asignado al estudiante y la lista de grupos de esa edición
+ * para filtrar los módulos y el formulario de asistencia según el docente correspondiente.
+ */
+export async function fetchMyCourseGroupContext(courseId: string): Promise<CourseGroupContext | null> {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const uid = sessionData.session?.user.id;
+    if (!uid) return null;
+    const { data, error } = await supabase
+      .from('enrollments')
+      .select('offering_id, group_id, course_offerings!inner(course_id)')
+      .eq('user_id', uid)
+      .eq('course_offerings.course_id', courseId)
+      .in('status', ['active', 'completed', 'pending_payment', 'waitlisted'])
+      .order('enrolled_at', { ascending: false })
+      .limit(1);
+    if (error || !data || data.length === 0) return null;
+    const row = data[0] as { offering_id: string; group_id: string | null };
+    const groups = await fetchOfferingSchedules(row.offering_id);
+    return {
+      offeringId: row.offering_id,
+      groupId: row.group_id ?? null,
+      groups,
+    };
+  } catch {
+    return null;
   }
 }
 

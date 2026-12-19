@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as v from '../src/utils/validation.ts';
 import * as sch from '../src/utils/schedule.ts';
 import * as enrollmentMod from '../src/utils/enrollment.ts';
+import * as gs from '../src/utils/groupSections.ts';
 const { getClosedReason } = enrollmentMod;
 
 test('teléfono: 8 dígitos reales son válidos', () => {
@@ -116,4 +117,69 @@ test('inscripción: edición que se muestra en el curso', () => {
   assert.equal(pick([finished, { id: 'c', status: 'cancelled' }], now).id, 'f');
   assert.equal(pick([{ id: 'n', status: 'open', starts_on: 'no-es-fecha' }, open1], now).id, 'o1');
   assert.equal(pick([{ id: 'n', status: 'open', enrollment_closes_at: 'basura' }], now).id, 'n'); // fecha inválida no traba
+});
+
+test('grupos: filtra módulos por docente en JavaScript y conserva slug original', () => {
+  const groups = [
+    { group_id: 'g-jhona', name: 'Grupo Jhona', teacher_name: 'Jhonatan Soto' },
+    { group_id: 'g-carla', name: 'Grupo Carla', teacher_name: 'Carla Chuquimia' },
+    { group_id: 'g-magoo', name: 'Grupo Magoo', teacher_name: 'Mr Magoo' },
+  ];
+  const sections = [
+    { slug: '1-carla-javascript', title: 'Carla - Javascript', order: 1 },
+    { slug: '2-jhona-javascript', title: 'Jhona - Javascript', order: 2 },
+    { slug: '3-magoo-javascript', title: 'Magoo - Javascript', order: 3 },
+  ];
+
+  assert.equal(gs.matchSectionGroup('Carla - Javascript', groups, 'JavaScript')?.group_id, 'g-carla');
+  assert.equal(gs.matchSectionGroup('Jhona - Javascript', groups, 'JavaScript')?.group_id, 'g-jhona');
+  assert.equal(gs.matchSectionGroup('Magoo - Javascript', groups, 'JavaScript')?.group_id, 'g-magoo');
+
+  const forCarla = gs.filterSectionsForGroup(sections, groups, 'g-carla', 'JavaScript');
+  assert.deepEqual(forCarla, [{ slug: '1-carla-javascript', title: 'Carla - Javascript', order: 1 }]);
+
+  const forJhona = gs.filterSectionsForGroup(sections, groups, 'g-jhona', 'JavaScript');
+  assert.deepEqual(forJhona, [{ slug: '2-jhona-javascript', title: 'Jhona - Javascript', order: 1 }]);
+
+  const forMagoo = gs.filterSectionsForGroup(sections, groups, 'g-magoo', 'JavaScript');
+  assert.deepEqual(forMagoo, [{ slug: '3-magoo-javascript', title: 'Magoo - Javascript', order: 1 }]);
+});
+
+test('grupos: conserva módulos compartidos y cursos normales', () => {
+  const groups = [
+    { group_id: 'g-jhona', name: 'Grupo Jhona', teacher_name: 'Jhonatan Soto' },
+    { group_id: 'g-carla', name: 'Grupo Carla', teacher_name: 'Carla Chuquimia' },
+  ];
+  const normal = [
+    { slug: '1-fundamentos', title: 'Fundamentos', order: 1 },
+    { slug: '2-dom-y-eventos', title: 'DOM y Eventos', order: 2 },
+  ];
+  assert.deepEqual(gs.filterSectionsForGroup(normal, groups, 'g-carla', 'JavaScript'), normal);
+
+  const mixed = [
+    { slug: '1-intro', title: 'Introducción a JavaScript', order: 1 },
+    { slug: '2-carla', title: 'Carla - Javascript', order: 2 },
+    { slug: '3-jhona', title: 'Jhona - Javascript', order: 3 },
+  ];
+  assert.deepEqual(gs.filterSectionsForGroup(mixed, groups, 'g-jhona', 'JavaScript'), [
+    { slug: '1-intro', title: 'Introducción a JavaScript', order: 1 },
+    { slug: '3-jhona', title: 'Jhona - Javascript', order: 2 },
+  ]);
+});
+
+test('sesiones: aísla clases y enlaces Meet por grupo', () => {
+  const sessions = [
+    { id: 's1', group_id: 'g-carla', title: 'Clase 1 Carla' },
+    { id: 's2', group_id: 'g-jhona', title: 'Clase 1 Jhona' },
+    { id: 's3', group_id: null, title: 'Bienvenida general' },
+  ];
+
+  assert.deepEqual(gs.filterSessionsForGroups(sessions, ['g-carla']).map((s) => s.id), ['s1']);
+  assert.deepEqual(gs.filterSessionsForGroups(sessions, ['g-jhona']).map((s) => s.id), ['s2']);
+  assert.deepEqual(
+    gs.filterSessionsForGroups(sessions, ['g-carla'], true).map((s) => s.id),
+    ['s1', 's3'],
+  );
+  assert.deepEqual(gs.filterSessionsForGroups(sessions, [], false), []);
+  assert.deepEqual(gs.filterSessionsForGroups(sessions, [], true).map((s) => s.id), ['s3']);
 });

@@ -10,6 +10,7 @@ import {
   isOfferingOpen,
   getCourseSections,
   fetchDbSections,
+  fetchMyCourseGroupContext,
   fetchOfferingTeachers,
   type Instructor,
   type SectionMeta,
@@ -18,7 +19,8 @@ import {
   type OfferingAvailability,
 } from '../services/courses';
 import SchedulePicker from '../components/course/SchedulePicker';
-import { enrollWithPreference } from '../services/schedules';
+import { enrollWithPreference, fetchOfferingSchedules } from '../services/schedules';
+import { filterSectionsForGroup } from '../utils/groupSections';
 import { fetchMyEnrollmentRequest, isOfferingTeam, requestEnrollment, type RequestStatus } from '../services/enrollmentRequests';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -122,11 +124,13 @@ export default function CoursePage() {
 
         setCourse(foundCourse);
 
+        let secs: SectionMeta[] = [];
         if (foundCourse?.id && (foundCourse.source === 'db' || getCourseSections(courseSlug!).length === 0)) {
-          const secs = await fetchDbSections(foundCourse.id);
-          if (isMounted) setDbSections(secs);
+          secs = await fetchDbSections(foundCourse.id);
+          if (!isMounted) return;
         }
 
+        let teamFlag = false;
         if (foundCourse) {
           setPageMeta(foundCourse.title, foundCourse.description);
 
@@ -145,9 +149,10 @@ export default function CoursePage() {
             }
 
             if (user && isStaff) {
-              const [team, req] = await Promise.all([isOfferingTeam(openOffering.id, user.id), fetchMyEnrollmentRequest(openOffering.id, user.id)]);
+              const [isMember, req] = await Promise.all([isOfferingTeam(openOffering.id, user.id), fetchMyEnrollmentRequest(openOffering.id, user.id)]);
+              teamFlag = isMember;
               if (isMounted) {
-                setIsTeam(team);
+                setIsTeam(isMember);
                 setMyRequest(req);
               }
             }
@@ -161,6 +166,17 @@ export default function CoursePage() {
               }
               if (isMounted) setRemovedByStaff(!!myEnroll.removedByStaff);
             }
+          }
+
+          if (foundCourse.id && secs.length > 0) {
+            if (user && !roles.includes('admin') && !teamFlag) {
+              const ctx = await fetchMyCourseGroupContext(foundCourse.id);
+              if (!isMounted) return;
+              if (ctx?.groupId) {
+                secs = filterSectionsForGroup(secs, ctx.groups, ctx.groupId, foundCourse.title);
+              }
+            }
+            if (isMounted) setDbSections(secs);
           }
         }
       } catch (err) {
@@ -177,7 +193,7 @@ export default function CoursePage() {
     return () => {
       isMounted = false;
     };
-  }, [courseSlug, user, isStaff]);
+  }, [courseSlug, user, isStaff, roles]);
 
   if (!courseSlug) {
     return <Navigate to="/" replace />;
@@ -284,6 +300,10 @@ export default function CoursePage() {
       if (response.status === 'active') {
         setIsEnrolled(true);
         setEnrollmentStatus('active');
+        if (course?.id && preferredGroup && activeOffering && !roles.includes('admin') && !isTeam) {
+          const groups = await fetchOfferingSchedules(activeOffering.id);
+          setDbSections((prev) => filterSectionsForGroup(prev, groups, preferredGroup, course.title));
+        }
         setFeedbackMessage({
           type: 'success',
           text: '¡Inscripción confirmada con éxito! Ya tienes acceso completo a las clases.',
@@ -351,7 +371,7 @@ export default function CoursePage() {
                   fontFamily: 'var(--font-heading)',
                 }}
               >
-                {course?.lessons} lecciones · {course?.sections} secciones
+                {sections.length > 0 ? sections.reduce((sum, s) => sum + s.lessons.length, 0) : course?.lessons} lecciones · {sections.length > 0 ? sections.length : course?.sections} {(sections.length || course?.sections) === 1 ? 'sección' : 'secciones'}
               </span>
 
               {/* Indicador de Disponibilidad / Lista de Espera */}

@@ -36,6 +36,8 @@ export interface Props {
   sections?: Section[];
   currentSection?: string;
   currentLesson?: string;
+  offeringId?: string;
+  groupId?: string | null;
 }
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
@@ -89,6 +91,8 @@ export default function Sidebar({
   sections = [],
   currentSection,
   currentLesson,
+  offeringId,
+  groupId,
 }: Props) {
   // Estado: sidebar abierto/cerrado en mobile
   const [isOpen, setIsOpen] = useState(false);
@@ -540,7 +544,7 @@ export default function Sidebar({
 
           {isCheckinOpen && (
             <div className="mt-2.5 max-h-72 overflow-y-auto overflow-x-hidden">
-              <CheckinForm courseTitle={courseTitle || activeCourseSlug} />
+              <CheckinForm courseTitle={courseTitle || activeCourseSlug} offeringId={offeringId} groupId={groupId} />
             </div>
           )}
         </div>
