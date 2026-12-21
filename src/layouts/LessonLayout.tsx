@@ -30,6 +30,8 @@ interface Props {
   dbLessonId?: string;   // id de la lección en la base, para reportar avance real
   onComplete?: () => void;
   readOnly?: boolean;    // vista previa: solo contenido, sin asistencia ni marcar avance
+  offeringId?: string;
+  groupId?: string | null;
   children: ReactNode;
 }
 
@@ -71,6 +73,8 @@ export default function LessonLayout({
   dbLessonId,
   onComplete,
   readOnly = false,
+  offeringId,
+  groupId,
   children,
 }: Props) {
   // El módulo del breadcrumb lleva a la primera lección de ese módulo
@@ -85,6 +89,8 @@ export default function LessonLayout({
         sections={sections}
         currentSection={currentSection}
         currentLesson={currentLesson}
+        offeringId={offeringId}
+        groupId={groupId}
       />
 
       <div className="flex-1 min-w-0 flex flex-col md:ml-[var(--sidebar-width)]">
@@ -206,7 +212,7 @@ export default function LessonLayout({
             <>
               {/* Formulario de Asistencia con código de 6 dígitos y enlace a Google Calendar */}
               <div className="my-10">
-                <CheckinForm courseTitle={courseTitle} />
+                <CheckinForm courseTitle={courseTitle} offeringId={offeringId} groupId={groupId} />
               </div>
 
               <div className="mt-8 pt-6" style={{ borderTop: '1px solid var(--border)' }}>

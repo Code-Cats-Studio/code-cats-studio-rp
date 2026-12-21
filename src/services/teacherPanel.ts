@@ -90,7 +90,11 @@ export async function fetchMyEditions(userId: string): Promise<MyEdition[]> {
       }));
     const myGroupIds = new Set(gs.filter((g) => g.mine).map((g) => g.id));
     const next = ((sessions.data as any[]) ?? []).find(
-      (s) => s.offering_id === o.id && (role === 'lead' || !s.group_id || myGroupIds.has(s.group_id)),
+      (s) =>
+        s.offering_id === o.id &&
+        (myGroupIds.size > 0
+          ? s.group_id !== null && myGroupIds.has(s.group_id)
+          : role === 'lead' || !s.group_id),
     );
     const visibleStudents = enrollRows.filter((e) => e.offering_id === o.id && (role === 'lead' || myGroupIds.has(e.group_id))).length;
     return {

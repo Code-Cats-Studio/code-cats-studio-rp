@@ -6,10 +6,22 @@ import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { useToast } from '../../context/ToastContext';
 import { MOMENT_LABEL, classMoment, fmtFull } from './helpers';
 import { splitScheduleNote } from '../../utils/schedule';
+import { filterSessionsForGroups } from '../../utils/groupSections';
 
 // Asistencia de una clase: código de 6 dígitos para proyectar y lista manual. Se destaca la clase en curso o la más cercana.
-export default function LiveClassPanel({ offeringId, ownGroupIds, preferredId }: { offeringId: string; ownGroupIds?: string[]; preferredId?: string }) {
-  const [sessions, setSessions] = useState<EditionSession[] | null>(null);
+export default function LiveClassPanel({
+  offeringId,
+  ownGroupIds,
+  myGroupIds,
+  preferredId,
+}: {
+  offeringId: string;
+  ownGroupIds?: string[];
+  myGroupIds?: string[];
+  preferredId?: string;
+}) {
+  const [allSessions, setAllSessions] = useState<EditionSession[] | null>(null);
+  const [showAllGroups, setShowAllGroups] = useState(false);
   const [sessionId, setSessionId] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -17,9 +29,19 @@ export default function LiveClassPanel({ offeringId, ownGroupIds, preferredId }:
   const toast = useToast();
 
   const load = useCallback(async () => {
-    const all = await fetchEditionSessions(offeringId);
-    setSessions(ownGroupIds ? all.filter((s) => !s.group_id || ownGroupIds.includes(s.group_id)) : all);
-  }, [offeringId, ownGroupIds]);
+    setAllSessions(await fetchEditionSessions(offeringId));
+  }, [offeringId]);
+
+  const sessions = useMemo(() => {
+    if (allSessions === null) return null;
+    if (ownGroupIds !== undefined) {
+      return filterSessionsForGroups(allSessions, ownGroupIds, ownGroupIds.length === 0);
+    }
+    if (myGroupIds && myGroupIds.length > 0 && !showAllGroups) {
+      return filterSessionsForGroups(allSessions, myGroupIds, false);
+    }
+    return allSessions;
+  }, [allSessions, ownGroupIds, myGroupIds, showAllGroups]);
 
   useEffect(() => {
     void load();
@@ -68,11 +90,27 @@ export default function LiveClassPanel({ offeringId, ownGroupIds, preferredId }:
 
   if (sessions === null) return <div className="pn-skeleton" style={{ minHeight: '12rem' }} />;
 
+  const canToggleGroups =
+    !ownGroupIds &&
+    myGroupIds !== undefined &&
+    myGroupIds.length > 0 &&
+    allSessions !== null &&
+    (allSessions.length > sessions.length || showAllGroups);
+
   if (sessions.length === 0) {
     return (
       <div className="pn-empty">
         <strong>Aún no hay clases programadas</strong>
         <p>Programa una clase más abajo, en «Programar una clase». Cuando exista, aquí podrás generar el código de asistencia.</p>
+        {canToggleGroups && (
+          <button
+            type="button"
+            className="pn-btn pn-btn-sm mt-3"
+            onClick={() => setShowAllGroups(true)}
+          >
+            Ver todos los grupos
+          </button>
+        )}
       </div>
     );
   }
@@ -84,7 +122,18 @@ export default function LiveClassPanel({ offeringId, ownGroupIds, preferredId }:
           <h3 id="lc-title" className="pn-title">Asistencia</h3>
           <p className="pn-subtitle">Genera un código, proyéctalo en la clase y cada estudiante queda presente al escribirlo. A quien no pueda, lo marcas tú en la lista.</p>
         </div>
-        {moment && <span className={`pn-badge ${moment === 'live' || moment === 'soon' ? 'pn-badge-blue' : ''}`}>{MOMENT_LABEL[moment]}</span>}
+        <div className="pn-row">
+          {canToggleGroups && (
+            <button
+              type="button"
+              className="pn-btn pn-btn-sm"
+              onClick={() => setShowAllGroups((v) => !v)}
+            >
+              {showAllGroups ? 'Solo mi grupo' : 'Ver todos los grupos'}
+            </button>
+          )}
+          {moment && <span className={`pn-badge ${moment === 'live' || moment === 'soon' ? 'pn-badge-blue' : ''}`}>{MOMENT_LABEL[moment]}</span>}
+        </div>
       </div>
 
       <div className="pn-row mt-4" style={{ alignItems: 'end' }}>

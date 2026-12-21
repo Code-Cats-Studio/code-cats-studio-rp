@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { MyEdition } from '../../services/teacherPanel';
 import PanelTabs, { usePanelTab, type PanelTab } from '../ui/PanelTabs';
 import EditionRoster from '../edition/EditionRoster';
@@ -17,7 +18,11 @@ type Tab = 'resumen' | 'horario' | 'clases' | 'estudiantes' | 'tareas' | 'entreg
 // y ve (sin editar) el contenido general.
 export default function EditionWorkspace({ edition, onBack, onChanged }: { edition: MyEdition; onBack: () => void; onChanged: () => void }) {
   const isLead = edition.role === 'lead';
-  const ownGroupIds = isLead ? undefined : edition.groups.filter((g) => g.mine).map((g) => g.id);
+  const myGroupIds = useMemo(
+    () => edition.groups.filter((g) => g.mine).map((g) => g.id),
+    [edition.groups],
+  );
+  const ownGroupIds = isLead ? undefined : myGroupIds;
 
   const tabs: PanelTab<Tab>[] = [
     { id: 'resumen', label: 'Resumen', icon: '🏠' },
@@ -56,8 +61,8 @@ export default function EditionWorkspace({ edition, onBack, onChanged }: { editi
         {tab === 'horario' && <MySchedule edition={edition} onSaved={onChanged} />}
         {tab === 'clases' && (
           <div className="pn-stack-lg">
-            <LiveClassPanel offeringId={edition.id} ownGroupIds={ownGroupIds} />
-            <EditionSessions offeringId={edition.id} courseTitle={edition.course_title} ownGroupIds={ownGroupIds} />
+            <LiveClassPanel offeringId={edition.id} ownGroupIds={ownGroupIds} myGroupIds={myGroupIds} />
+            <EditionSessions offeringId={edition.id} courseTitle={edition.course_title} ownGroupIds={ownGroupIds} myGroupIds={myGroupIds} />
           </div>
         )}
         {tab === 'estudiantes' && <EditionRoster offeringId={edition.id} />}
